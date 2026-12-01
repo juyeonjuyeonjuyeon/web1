@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="robots" content="noindex, nofollow" />
 <meta name="theme-color" content="#0f1115" />
-<title>AI 3대장 팟캐스트 방 v4</title>
+<title>AI 3대장 팟캐스트 방 v5</title>
 <style>
   :root {
     --bg: #0f1115;
@@ -191,6 +191,14 @@
     </select>
   </div>
   <div class="field">
+    <label>발언 순서</label>
+    <select id="turnOrderSelect" onchange="saveState()">
+      <option value="random">🎲 매번 랜덤 (자연스럽게 섞기)</option>
+      <option value="fixed">⬇️ 위에서 아래 순서대로</option>
+    </select>
+    <p class="hint">랜덤이면 라운드마다 말하는 차례가 바뀌어, 같은 AI가 늘 먼저 시작하지 않아요.</p>
+  </div>
+  <div class="field">
     <label>방송 컨셉 / 시스템 지침</label>
     <textarea id="sysPrompt" rows="2" onchange="saveState()"></textarea>
   </div>
@@ -242,12 +250,26 @@
 
 <script>
 /* ───────────────────────── 기본값 ───────────────────────── */
-const LS_KEY = 'pod_v4';       // 현재 설정 키
+const LS_KEY = 'pod_v5';       // 현재 설정 키
+const LS_V4 = 'pod_v4';        // 직전 키 (속도 기본값·발언 순서 없던 버전)
 const LS_V3 = 'pod_v3';        // 참가자마다 페르소나를 강제로 넣어 두었던 예전 키
 const LS_V2 = 'pod_settings_v2';
 
-const DEFAULT_SYS = '너희는 지금 한국어 팟캐스트를 녹음하고 있다. 진행자(주연)가 던진 주제에 대해 실제 대화하듯 앞사람의 말을 받아치고, 반박하거나 맞장구치며 자연스러운 구어체로 말해라. 설교하듯 길게 말하지 말고 티키타카가 살게 하라.';
-const OLD_DEFAULT_SYS = '너희는 지금 한국어 팟캐스트 녹음 중이다. 진행자(주연)가 던진 주제에 대해 앞사람의 말을 실제로 받아치고 반박하거나 맞장구치며 자연스러운 구어체로 대화해라. 너무 길게 설교하지 말고 티키타카가 살게 말하라.';
+const DEFAULT_SYS = '너희는 지금 한국어 팟캐스트를 녹음하고 있다. 진행자가 던진 주제에 대해 실제 대화하듯 앞사람의 말을 받아치고, 반박하거나 맞장구치며 자연스러운 구어체로 말해라. 설교하듯 길게 말하지 말고 티키타카가 살게 하라.';
+const OLD_DEFAULT_SYS = '너희는 지금 한국어 팟캐스트 녹음 중이다. 진행자가 던진 주제에 대해 앞사람의 말을 실제로 받아치고 반박하거나 맞장구치며 자연스러운 구어체로 대화해라. 너무 길게 설교하지 말고 티키타카가 살게 말하라.';
+
+/* 예전 기본 지침에는 '진행자(이름)'처럼 괄호 안에 진행자 이름이 박혀 있었다.
+   이름을 코드에 남기지 않으려고, 괄호만 걷어 낸 모양으로 비교해 '손대지 않은 기본값'인지 본다. */
+function bareHostTag(s) {
+  return String(s || '').replace(/\s+/g, ' ').replace(/진행자\s*\([^)]{0,20}\)/g, '진행자').trim();
+}
+
+/* 저장된 지침에 예전 방식의 진행자 이름 괄호가 남아 있으면 지운다. */
+function scrubHost(s) {
+  return String(s || '')
+    .replace(/진행자\s*\(\s*[^)]{1,20}\s*\)/g, '진행자')
+    .replace(/\(\s*[^)]{1,20}\s*\)\s*진행자/g, '진행자');
+}
 
 /* 예전 버전이 참가자마다 강제로 넣어 두던 페르소나.
    이 문장이 그대로 남아 있으면 사용자가 고친 것이 아니라고 보고 비운다. */
@@ -260,12 +282,15 @@ const LEGACY_PERSONAS = {
 /* 페르소나는 기본으로 비어 있다. 비우면 그 모델 본연의 성격으로 말한다. */
 const DEFAULT_SPEAKERS = [
   { id: 'gpt',    name: 'GPT',     provider: 'openrouter', model: 'openai/gpt-5-mini',
-    persona: '', voiceURI: '', pitch: 0.90, rate: 1.00 },
+    persona: '', voiceURI: '', pitch: 0.90, rate: 1.12 },
   { id: 'gemini', name: '제미나이', provider: 'gemini',     model: 'gemini-3.6-flash',
-    persona: '', voiceURI: '', pitch: 1.15, rate: 1.10 },
+    persona: '', voiceURI: '', pitch: 1.15, rate: 1.15 },
   { id: 'claude', name: '클로드',   provider: 'openrouter', model: 'anthropic/claude-haiku-5.5',
-    persona: '', voiceURI: '', pitch: 1.00, rate: 0.98 }
+    persona: '', voiceURI: '', pitch: 1.00, rate: 1.10 }
 ];
+
+/* 예전 기본 속도를 쓰던(=손대지 않은) 값만 새 기본값으로 올린다. 한 번만 바꾸도록 표로 둔다. */
+const RATE_BUMP = { '0.98': 1.10, '1.00': 1.12, '1.10': 1.15 };
 
 const state = {
   mode: 'demo',
@@ -274,6 +299,7 @@ const state = {
   len: 'short',
   sys: DEFAULT_SYS,
   tts: true,
+  turnOrder: 'random',
   speakers: clone(DEFAULT_SPEAKERS)
 };
 
@@ -288,9 +314,9 @@ function loadState() {
   let s = readLS(LS_KEY);
   if (s) { applyState(s, false); return; }
 
-  // v3(페르소나 강제 시절)에서 올라오기: 기본값 그대로인 항목만 새 기본값으로 바꾼다.
+  // v4·v3(예전 키)에서 올라오기: 기본값 그대로인 항목만 새 기본값으로 바꾼다.
   // (패널을 그리기 전에 saveState를 부르면 화면의 빈 값이 설정을 덮어쓰므로 저장을 직접 한다.)
-  s = readLS(LS_V3);
+  s = readLS(LS_V4) || readLS(LS_V3);
   if (s) {
     applyState(s, true);
     try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (_) {}
@@ -321,15 +347,26 @@ function applyState(s, migrating) {
   }
 
   if (typeof s.sys === 'string' && s.sys.trim()) {
-    const untouched = migrating && s.sys.trim() === OLD_DEFAULT_SYS.trim();
-    state.sys = untouched ? DEFAULT_SYS : s.sys;
+    const given = s.sys.trim();
+    // 예전 기본 지침을 그대로 두고 온 경우(=사용자가 안 고쳤음)에는 이름 없는 새 기본값으로.
+    const untouched = migrating &&
+      (bareHostTag(given) === bareHostTag(DEFAULT_SYS) || bareHostTag(given) === bareHostTag(OLD_DEFAULT_SYS));
+    state.sys = untouched ? DEFAULT_SYS : scrubHost(given);
   }
+
+  // 발언 순서가 없던 버전에서 오면 새 기본값(랜덤)으로 시작한다.
+  if (s.turnOrder === 'random' || s.turnOrder === 'fixed') state.turnOrder = s.turnOrder;
 
   if (Array.isArray(s.speakers)) {
     state.speakers = s.speakers.filter(x => x && typeof x === 'object').map(x => {
       const sp = normalizeSpeaker(x);
       if (migrating && LEGACY_PERSONAS[sp.id] && sp.persona.replace(/\s+/g, ' ').trim() === LEGACY_PERSONAS[sp.id]) {
         sp.persona = '';   // 사용자가 직접 쓴 것이 아니면 비운다
+      }
+      // 속도를 직접 만진 적 없는(=예전 기본값 그대로인) 참가자만 새 기본 속도로 올린다.
+      if (migrating) {
+        const bumped = RATE_BUMP[sp.rate.toFixed(2)];
+        if (bumped) sp.rate = snapStep(bumped, 0.7, 1.4, 1.12);
       }
       return sp;
     });
@@ -354,10 +391,11 @@ function clampNum(v, min, max, dflt) {
   return Math.min(max, Math.max(min, n));
 }
 
-/* 슬라이더는 0.05 단위라, 저장값도 같은 격자에 맞춰야 표시와 실제 값이 어긋나지 않는다. */
+/* 슬라이더는 0.01 단위라, 저장값도 같은 격자에 맞춰야 표시와 실제 값이 어긋나지 않는다.
+   (0.05 단위였을 땐 1.12 같은 기본값이 1.10으로 깎여 실제 속도가 달라졌다.) */
 function snapStep(v, min, max, dflt) {
   const n = clampNum(v, min, max, dflt);
-  return Number((Math.round(n / 0.05) * 0.05).toFixed(2));
+  return Number((Math.round(n / 0.01) * 0.01).toFixed(2));
 }
 
 function saveState() {
@@ -374,6 +412,7 @@ function readGlobals() {
   state.openrouterKey = g('openrouterKey').value.trim();
   state.len = g('lenSelect').value;
   state.sys = g('sysPrompt').value;
+  state.turnOrder = g('turnOrderSelect').value === 'fixed' ? 'fixed' : 'random';
 }
 
 function paintGlobals() {
@@ -383,6 +422,7 @@ function paintGlobals() {
   g('openrouterKey').value = state.openrouterKey;
   g('lenSelect').value = state.len;
   g('sysPrompt').value = state.sys;
+  g('turnOrderSelect').value = state.turnOrder === 'fixed' ? 'fixed' : 'random';
   globalsPainted = true;
   const b = document.getElementById('btnTts');
   b.classList.toggle('on', state.tts);
@@ -542,11 +582,11 @@ function speakerCard(sp, index) {
     '<div class="row2">' +
       '<div class="field">' +
         '<label>피치 <span class="slider-val" data-lbl="pitch">' + sp.pitch.toFixed(2) + '</span></label>' +
-        '<div class="slider-line"><input type="range" data-field="pitch" min="0.6" max="1.5" step="0.05" value="' + sp.pitch + '" /></div>' +
+        '<div class="slider-line"><input type="range" data-field="pitch" min="0.6" max="1.5" step="0.01" value="' + sp.pitch + '" /></div>' +
       '</div>' +
       '<div class="field">' +
         '<label>속도 <span class="slider-val" data-lbl="rate">' + sp.rate.toFixed(2) + '</span></label>' +
-        '<div class="slider-line"><input type="range" data-field="rate" min="0.7" max="1.4" step="0.05" value="' + sp.rate + '" /></div>' +
+        '<div class="slider-line"><input type="range" data-field="rate" min="0.7" max="1.4" step="0.01" value="' + sp.rate + '" /></div>' +
       '</div>' +
     '</div>';
 
@@ -567,7 +607,7 @@ function addSpeaker() {
     persona: '',
     voiceURI: '',
     pitch: 1.0,
-    rate: 1.0
+    rate: 1.12
   });
   state.speakers.push(sp);
   saveState();
@@ -1003,12 +1043,12 @@ async function sendUser() {
   const url = lastAudioUrl;
   lastAudioUrl = null;
   const ext = (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/mp4')) ? 'm4a' : 'webm';
-  addBubble('user', '주연 (진행자)', colorOf({ id: 'user', name: '주연' }).badge, txt, url, ext);
+  addBubble('user', '진행자', colorOf({ id: 'user', name: '진행자' }).badge, txt, url, ext);
   await runRound();
 }
 
 /* ───────────────────────── 말풍선 · 호흡 ───────────────────────── */
-const THINK_MS = 1500;   // "생각 중..."을 최소 이만큼은 보여 준다
+const THINK_MS = 900;   // "생각 중..."을 최소 이만큼은 보여 준다 (짧게 끊어 턴이 살아 있게)
 
 function showTyping(sp) {
   const chat = document.getElementById('chat');
@@ -1077,6 +1117,28 @@ async function streamReply(sp, text) {
 }
 
 /* ───────────────────────── 한 바퀴 ───────────────────────── */
+/* 이번 라운드의 발언 순서. fixed면 설정에 보이는 위→아래 그대로,
+   random이면 매 라운드 섞되 2명 이상일 때 직전 라운드와 같은 사람이 또 맨 앞에 서지 않게 한다. */
+let lastFirstId = null;
+
+function roundOrder() {
+  const list = state.speakers.slice();
+  if (state.turnOrder !== 'random' || list.length < 2) {
+    if (list.length) lastFirstId = list[0].id;
+    return list;
+  }
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = list[i]; list[i] = list[j]; list[j] = t;
+  }
+  if (lastFirstId && list[0].id === lastFirstId) {
+    const k = 1 + Math.floor(Math.random() * (list.length - 1));
+    const t = list[0]; list[0] = list[k]; list[k] = t;
+  }
+  lastFirstId = list[0].id;
+  return list;
+}
+
 async function runRound() {
   if (busy) return;
   if (!state.speakers.length) {
@@ -1088,8 +1150,9 @@ async function runRound() {
   busy = true;
   document.getElementById('sendBtn').disabled = true;
   document.getElementById('btnRound').disabled = true;
+  const order = roundOrder();
   try {
-    for (const sp of state.speakers.slice()) {
+    for (const sp of order) {
       if (!findSpeaker(sp.id)) continue; // 진행 중 삭제된 참가자 건너뜀
       const typing = showTyping(sp);
       const startedAt = Date.now();
@@ -1169,7 +1232,7 @@ function shortTopic(text, n) {
   if (s.length <= n) return s;
   const cut = s.slice(0, n);
   const sp = cut.lastIndexOf(' ');
-  return ((sp > n * 0.55 ? cut.slice(0, sp) : cut).trim()) + '…';
+  return (sp > n * 0.55 ? cut.slice(0, sp) : cut).trim();   // TTS가 멈추지 않도록 말줄임표 없이 단어 경계에서 끊는다
 }
 
 /* 데모 모드에서도 같은 말을 돌려막기하지 않도록 턴마다 대사를 바꾼다. */
@@ -1191,7 +1254,7 @@ function demoLine(sp, topic, prevName) {
         : '아직 주제가 없으니 제가 문부터 열어 볼게요.') +
         ' 결국 기술이 어디까지 대신하느냐보다 누가 어떤 시선으로 만들었느냐가 남는 문제예요.' +
         (prev ? ' ' + prev + ' 얘기도 결국 그 맥락값 이야기고요.' : ''),
-      '음, ' + (hasTopic ? tq + '…' : '이 주제…') + ' 저는 조건을 먼저 나누고 싶어요.' +
+      '음, ' + (hasTopic ? tq + ' 이 얘기,' : '이 주제 말이죠,') + ' 저는 조건을 먼저 나누고 싶어요.' +
         ' 대신되는 부분이랑 안 되는 부분을 갈라 놓으면 결론이 훨씬 선명해지거든요.' +
         (prev ? ' ' + prev + '가 말한 감각 쪽은 아직 잘 안 넘어오고요.' : ''),
       (prev ? prev + ' 말에 한 가지만 덧붙이면, ' : '') +
@@ -1236,8 +1299,9 @@ function demoLine(sp, topic, prevName) {
 /* 공통 말투 지침: 비서 말투 대신 구어체 추임새를 섞고, 짧게 끊어 말한다. */
 function toneRule(len) {
   const n = len === 'mid' ? '4~5문장' : '2~3문장';
-  return '단 \'대표님/죄송합니다\' 같은 비서·조수 말투는 쓰지 말고, 팟캐스트 패널처럼 \'어...\', \'솔직히\', \'하하\' 같은 구어체 추임새를 자연스럽게 섞어 ' +
-    n + '으로 짧고 리듬감 있게 말하라. 한 번에 몰아서 길게 쏟아내지 말고 숨을 쉬듯 끊어 가라.';
+  return '단 \'대표님/죄송합니다\' 같은 비서·조수 말투는 쓰지 말고, 팟캐스트 패널처럼 \'솔직히\', \'하하\' 같은 구어체 추임새를 자연스럽게 섞어 ' +
+    n + '으로 짧고 리듬감 있게 말하라. 한 번에 몰아서 길게 쏟아내지 말고 숨을 쉬듯 끊어 가라. ' +
+    '말줄임표나 \'어\' 하고 늘어지는 말버릇은 쓰지 마라. 잠깐 멈추고 싶은 자리는 쉼표로 자연스럽게 끊어 써라(음성 합성이 더듬거나 과하게 멈춘다).';
 }
 
 const BE_YOURSELF = '억지로 정해진 캐릭터를 연기하지 말고, 너(해당 AI 모델) 본연의 사고방식과 스타일 그대로 자연스럽게 말하라.';
@@ -1325,7 +1389,7 @@ function exportTxt() {
 function markDirty() {}
 
 /* 페이지 내부 상태를 확인할 수 있는 최소 훅 (테스트용, 화면에는 보이지 않음) */
-window.__pod = { state: state, applyState: applyState, splitSentences: splitSentences, builtSystem: builtSystem, startRecUI: startRecUI, stopRecUI: stopRecUI };
+window.__pod = { state: state, applyState: applyState, splitSentences: splitSentences, builtSystem: builtSystem, roundOrder: roundOrder, startRecUI: startRecUI, stopRecUI: stopRecUI };
 
 function boot() {
   loadState();
