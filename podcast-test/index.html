@@ -500,6 +500,7 @@ function unlockSpeech() {
   if (speechUnlocked || !window.speechSynthesis) return;
   speechUnlocked = true;
   try {
+    if (speechSynthesis.paused) speechSynthesis.resume();
     const u = new SpeechSynthesisUtterance(' ');
     u.volume = 0;
     u.lang = 'ko-KR';
@@ -508,6 +509,23 @@ function unlockSpeech() {
   } catch (_) {}
   setTimeout(() => refreshVoices(true), 350);
   setTimeout(() => refreshVoices(true), 1200);
+}
+
+/* iOS Safari는 fetch 같은 비동기 지연 뒤의 발화를 막는다.
+   사용자 제스처가 살아 있는 맨 앞에서 조용히 한 번 발화해 잠금을 매번 풀어 둔다.
+   (이미 말하는 중이면 잠금은 이미 풀렸으니 기존 발화를 방해하지 않게 건너뛴다.) */
+function primeSpeech() {
+  const ss = window.speechSynthesis;
+  if (!ss) return;
+  try {
+    if (ss.paused) ss.resume();
+    if (ss.speaking || ss.pending) return;
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    u.lang = 'ko-KR';
+    ss.speak(u);
+    ss.cancel();
+  } catch (_) {}
 }
 document.addEventListener('pointerdown', unlockSpeech, { once: true });
 document.addEventListener('touchstart', unlockSpeech, { once: true });
@@ -752,6 +770,7 @@ function escAttr(s) {
 function toggleSettings() { document.getElementById('settingsPanel').classList.toggle('open'); }
 
 function toggleTts() {
+  primeSpeech();
   ttsEnabled = !ttsEnabled;
   state.tts = ttsEnabled;
   saveState();
@@ -782,6 +801,15 @@ function addBubble(role, name, badgeStyle, text, audioUrl = null, ext = 'webm', 
   chat.appendChild(div);
   chat.scrollTop = chat.scrollHeight;
   history.push({ role, name, text });
+}
+
+function addSystemNote(text) {
+  const chat = document.getElementById('chat');
+  const div = document.createElement('div');
+  div.className = 'msg sys';
+  div.textContent = text;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
 }
 
 /* 문장 단위로 끊어 읽기 (iOS에서 긴 문장이 잘리는 문제 완화) */
@@ -1033,6 +1061,7 @@ function quickTopic(t) {
 }
 
 async function sendUser() {
+  primeSpeech();
   unlockSpeech();
   if (isRecording) await toggleRec();
   await new Promise(r => setTimeout(r, 150));
@@ -1140,6 +1169,7 @@ function roundOrder() {
 }
 
 async function runRound() {
+  primeSpeech();
   if (busy) return;
   if (!state.speakers.length) {
     addBubble('assistant', '시스템', 'background: rgba(255,180,180,.15); color:#ffb4b4;',
@@ -1157,20 +1187,28 @@ async function runRound() {
       const typing = showTyping(sp);
       const startedAt = Date.now();
       let reply = '';
+      let failed = null;
       try {
         reply = await askSpeaker(sp);
+      } catch (e) {
+        failed = e;
       } finally {
-        // API가 빨라도 "생각 중..."을 잠값 보여 줘서 턴이 튀어나가지 않게 한다.
+        // API가 빨라도 "생각 중..."을 짧게 보여 줘서 턴이 튀어나가지 않게 한다.
         const rest = THINK_MS - (Date.now() - startedAt);
         if (rest > 0) await new Promise(r => setTimeout(r, rest));
         if (typing && typing.parentNode) typing.remove();
+      }
+      if (failed) {
+        // 한 명이 실패해도 라운드를 통째로 멈추지 않고 다음 참가자로 넘어간다.
+        addSystemNote('⚠️ ' + (sp.name || 'AI') + ' 일시 오류로 이번 턴 건너뜀: ' + failed.message);
+        continue;
       }
       if (!findSpeaker(sp.id)) continue; // 말하는 사이 삭제된 참가자
       await streamReply(sp, reply);
       await new Promise(r => setTimeout(r, 350));
     }
   } catch (e) {
-    addBubble('assistant', '시스템', 'background: rgba(255,180,180,.15); color:#ffb4b4;', '⚠️ 오류: ' + e.message);
+    addSystemNote('⚠️ 오류: ' + e.message);
     autoRunning = false;
     updateAutoBtn();
   } finally {
@@ -1181,6 +1219,7 @@ async function runRound() {
 }
 
 function toggleAuto() {
+  primeSpeech();
   unlockSpeech();
   autoRunning = !autoRunning;
   updateAutoBtn();
@@ -1316,38 +1355,52 @@ function builtSystem(sp, len) {
   return parts.join('\n');
 }
 
-async function askSpeaker(sp) {
-  const mode = document.getElementById('modeSelect').value;
-  if (mode === 'demo') {
-    await new Promise(r => setTimeout(r, 450));
-    return demoLine(sp, lastTopic(), lastSpeakerName(sp));
+/* 일시적인 실패(과부하·요청 한도·네트워크)인지. 이것만 1.2초 쉬고 한 번 더 부른다. */
+function isTransientError(e) {
+  if (!e) return false;
+  if (e.name === 'TypeError') return true;   // fetch 자체가 실패(네트워크·CORS)
+  const st = Number(e.status);
+  if (st === 429 || st === 500 || st === 502 || st === 503 || st === 504) return true;
+  return /high demand|overload|rate.?limit|too many|unavailable|capacity|try again|timed out/i.test(String(e.message || ''));
+}
+
+async function withRetry(fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (!isTransientError(e)) throw e;
+    await new Promise(r => setTimeout(r, 1200));
+    return await fn();
   }
+}
 
-  const lenSel = document.getElementById('lenSelect').value;
-  const sys = builtSystem(sp, lenSel);
-  const transcript = history.slice(-15).map(m => m.name + ': ' + m.text).join('\n');
-  const prompt = '지금까지의 대화:\n' + transcript + '\n\n이제 ' + (sp.name || 'AI') + ' 차례다. 이어서 말하라.';
-  const model = (sp.model || '').trim();
+function apiError(prefix, data, fallback, status) {
+  const m = data && data.error && data.error.message;
+  const err = new Error(prefix + ': ' + (m || fallback));
+  err.status = status;
+  return err;
+}
 
-  if (sp.provider === 'gemini') {
-    const key = document.getElementById('geminiKey').value.trim();
-    if (!key) throw new Error(sp.name + ': Google AI Studio 키가 비어 있어요. (⚙️ 확인)');
-    if (!model) throw new Error(sp.name + ': 모델 ID가 비어 있어요. (⚙️ 확인)');
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: sys }] },
-        contents: [{ role: 'user', parts: [{ text: prompt }] }]
-      })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(sp.name + ': ' + (data.error && data.error.message ? data.error.message : 'Gemini 호출 실패'));
-    const cand = data.candidates && data.candidates[0];
-    const part = cand && cand.content && cand.content.parts && cand.content.parts[0];
-    return (part && part.text ? part.text.trim() : '') || '(응답 없음)';
-  }
+async function askGemini(sp, sys, prompt, model) {
+  const key = document.getElementById('geminiKey').value.trim();
+  if (!key) throw new Error(sp.name + ': Google AI Studio 키가 비어 있어요. (⚙️ 확인)');
+  if (!model) throw new Error(sp.name + ': 모델 ID가 비어 있어요. (⚙️ 확인)');
+  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: sys }] },
+      contents: [{ role: 'user', parts: [{ text: prompt }] }]
+    })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw apiError(sp.name, data, 'Gemini 호출 실패 (' + res.status + ')', res.status);
+  const cand = data.candidates && data.candidates[0];
+  const part = cand && cand.content && cand.content.parts && cand.content.parts[0];
+  return (part && part.text ? part.text.trim() : '') || '(응답 없음)';
+}
 
+async function askOpenRouter(sp, sys, prompt, model) {
   const orKey = document.getElementById('openrouterKey').value.trim();
   if (!orKey) throw new Error(sp.name + ': OpenRouter 키가 비어 있어요. (⚙️ 확인)');
   if (!model) throw new Error(sp.name + ': 모델 ID가 비어 있어요. (⚙️ 화면에서 입력)');
@@ -1366,10 +1419,29 @@ async function askSpeaker(sp) {
       ]
     })
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(sp.name + ': ' + (data.error && data.error.message ? data.error.message : '호출 실패'));
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw apiError(sp.name, data, '호출 실패 (' + res.status + ')', res.status);
   const msg = data.choices && data.choices[0] && data.choices[0].message;
   return (msg && msg.content ? msg.content.trim() : '') || '(응답 없음)';
+}
+
+async function askSpeaker(sp) {
+  const mode = document.getElementById('modeSelect').value;
+  if (mode === 'demo') {
+    await new Promise(r => setTimeout(r, 450));
+    return demoLine(sp, lastTopic(), lastSpeakerName(sp));
+  }
+
+  const lenSel = document.getElementById('lenSelect').value;
+  const sys = builtSystem(sp, lenSel);
+  const transcript = history.slice(-15).map(m => m.name + ': ' + m.text).join('\n');
+  const prompt = '지금까지의 대화:\n' + transcript + '\n\n이제 ' + (sp.name || 'AI') + ' 차례다. 이어서 말하라.';
+  const model = (sp.model || '').trim();
+
+  // 과부하(429·503 등)면 1.2초 쉬고 한 번만 다시 시도한다.
+  return withRetry(() => sp.provider === 'gemini'
+    ? askGemini(sp, sys, prompt, model)
+    : askOpenRouter(sp, sys, prompt, model));
 }
 
 /* ───────────────────────── 대본 저장 ───────────────────────── */
@@ -1389,7 +1461,7 @@ function exportTxt() {
 function markDirty() {}
 
 /* 페이지 내부 상태를 확인할 수 있는 최소 훅 (테스트용, 화면에는 보이지 않음) */
-window.__pod = { state: state, applyState: applyState, splitSentences: splitSentences, builtSystem: builtSystem, roundOrder: roundOrder, startRecUI: startRecUI, stopRecUI: stopRecUI };
+window.__pod = { state: state, applyState: applyState, splitSentences: splitSentences, builtSystem: builtSystem, roundOrder: roundOrder, askSpeaker: askSpeaker, isTransientError: isTransientError, primeSpeech: primeSpeech, startRecUI: startRecUI, stopRecUI: stopRecUI };
 
 function boot() {
   loadState();
