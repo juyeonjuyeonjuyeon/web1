@@ -149,8 +149,8 @@
   .rec-dot { width: 9px; height: 9px; border-radius: 99px; background: #ef4444; flex: none; animation: recpulse 1s infinite; }
   @keyframes recpulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .3; transform: scale(.78); } }
   #recTime { color: #ffb4b4; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .3px; }
-  #meter { flex: 1; display: flex; align-items: flex-end; gap: 3px; height: 18px; }
-  #meter i { flex: 1; height: 3px; border-radius: 2px; background: #521f26; transition: height .09s linear, background .09s linear; }
+  #meter { flex: 1; max-width: 168px; display: flex; align-items: flex-end; gap: 3px; height: 18px; }
+  #meter i { width: 9px; height: 3px; border-radius: 2px; background: #521f26; transition: height .09s linear, background .09s linear; }
   #meter i.on { background: #f87171; }
   #recPreview { margin-top: 5px; color: #c3cbd9; line-height: 1.45; word-break: break-word; }
   #recPreview:empty { display: none; }
