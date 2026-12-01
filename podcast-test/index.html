@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="theme-color" content="#0f1115" />
+<title>AI 3대장 팟캐스트 방 v3</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #181b22;
+    --border: #272c38;
+    --text: #eef1f7;
+    --muted: #8e98ad;
+    --user: #7c5cff;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
+  }
+  header {
+    padding: 12px 14px; background: var(--card); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: none;
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .header-btns { display: flex; gap: 5px; flex: none; }
+  button {
+    border: 0; border-radius: 10px; padding: 8px 10px; font-size: 12px; font-weight: 600;
+    cursor: pointer; background: #262b36; color: var(--text); font-family: inherit;
+  }
+  button.primary { background: var(--user); color: #fff; }
+  button.danger { background: #4a2328; color: #ffb4b4; }
+  button.rec { background: #b91c1c; color: #fff; }
+  button.ghost { background: #1d2129; color: var(--muted); border: 1px solid var(--border); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  #settingsPanel {
+    display: none; padding: 12px 14px 22px; background: #14171d; border-bottom: 1px solid var(--border);
+    max-height: 76dvh; overflow-y: auto; font-size: 13px; -webkit-overflow-scrolling: touch; flex: none;
+  }
+  #settingsPanel.open { display: block; }
+  .sec-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin: 16px 0 8px; font-size: 13px;
+  }
+  .sec-head b { font-size: 13px; }
+  .sec-head span { font-size: 11px; color: var(--muted); }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .field input, .field select, .field textarea {
+    width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border);
+    background: #0d0f13; color: var(--text); font-size: 13px; font-family: inherit;
+    -webkit-appearance: none; appearance: none;
+  }
+  .field select { background-image: none; }
+  .field textarea { resize: vertical; min-height: 56px; line-height: 1.45; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .hint { font-size: 11px; color: var(--muted); line-height: 1.5; margin: 4px 0 0; }
+
+  #speakerList { display: flex; flex-direction: column; gap: 10px; }
+  .sp-card {
+    background: #11141a; border: 1px solid var(--border); border-radius: 12px; padding: 11px 11px 12px;
+  }
+  .sp-card.removing { animation: fadeOut .18s ease forwards; }
+  @keyframes fadeOut { to { opacity: 0; transform: scale(.97); } }
+  .sp-head { display: flex; align-items: center; gap: 7px; margin-bottom: 9px; }
+  .sp-dot { width: 10px; height: 10px; border-radius: 99px; flex: none; }
+  .sp-title { font-size: 13px; font-weight: 700; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sp-head button { padding: 5px 8px; font-size: 11px; }
+  .slider-line { display: flex; align-items: center; gap: 8px; }
+  .slider-line input[type=range] {
+    flex: 1; padding: 0; background: transparent; border: 0; height: 28px;
+    -webkit-appearance: none; appearance: none;
+  }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 4px; border-radius: 99px; background: #2f3644;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 99px;
+    background: var(--user); margin-top: -7px; border: 0;
+  }
+  .slider-val { width: 38px; text-align: right; font-size: 12px; color: #cfd6e6; font-variant-numeric: tabular-nums; }
+  .sp-actions { display: flex; gap: 6px; margin-top: 10px; }
+  .sp-actions button { flex: 1; }
+  .add {
+    width: 100%; margin-top: 10px; padding: 11px; border-radius: 10px;
+    background: #241f3d; color: #cfc4ff; border: 1px dashed #4b3f85; font-size: 13px;
+  }
+  .voices-empty { color: #e0b36a; font-size: 11px; margin-top: 4px; }
+
+  #chat {
+    flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .msg {
+    max-width: 88%; padding: 10px 12px; border-radius: 14px; line-height: 1.5; font-size: 14px;
+    background: var(--card); border: 1px solid var(--border); white-space: pre-wrap; word-break: break-word;
+  }
+  .msg.user { align-self: flex-end; background: #231e3d; border-color: #3d3170; }
+  .msg.sys { align-self: center; max-width: 95%; font-size: 12px; color: var(--muted); background: transparent; border: 0; text-align: center; }
+  .badge {
+    display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px;
+    margin-bottom: 5px;
+  }
+  .audio-row { margin-top: 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .audio-row audio { height: 30px; max-width: 100%; }
+
+  .controls {
+    padding: 8px 12px; background: #14171d; border-top: 1px solid var(--border);
+    display: flex; gap: 6px; overflow-x: auto; align-items: center; flex: none;
+  }
+  .chip {
+    white-space: nowrap; font-size: 12px; padding: 6px 10px; border-radius: 99px;
+    background: #222631; color: var(--text); border: 1px solid var(--border);
+  }
+  .chip.on { background: #2d2654; border-color: var(--user); color: #dcd4ff; }
+  footer {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--card);
+    border-top: 1px solid var(--border); display: flex; gap: 8px; align-items: flex-end; flex: none;
+  }
+  #inputBox {
+    flex: 1; min-height: 40px; max-height: 110px; padding: 10px 12px; border-radius: 12px;
+    border: 1px solid var(--border); background: #0f1115; color: var(--text); font-size: 15px;
+    resize: none; font-family: inherit;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎙️ AI 3대장 팟캐스트</h1>
+  <div class="header-btns">
+    <button onclick="toggleSettings()">⚙️ AI 설정</button>
+    <button onclick="exportTxt()">💾 대본</button>
+  </div>
+</header>
+
+<div id="settingsPanel">
+  <div class="field">
+    <label>실행 모드</label>
+    <select id="modeSelect" onchange="saveState()">
+      <option value="demo">🧪 데모 모드 (API 키 없이 흐름·TTS 시연)</option>
+      <option value="live">🔑 실제 API 모드 (Google 무료키 + OpenRouter)</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>Google AI Studio API Key (제미나이 무료 티어)</label>
+    <input id="geminiKey" type="password" placeholder="AIza..." onchange="saveState()" autocomplete="off" />
+  </div>
+  <div class="field">
+    <label>OpenRouter API Key (GPT · 클로드 · 추가 모델 공용)</label>
+    <input id="openrouterKey" type="password" placeholder="sk-or-v1-..." onchange="saveState()" autocomplete="off" />
+  </div>
+  <div class="field">
+    <label>답변 길이</label>
+    <select id="lenSelect" onchange="saveState()">
+      <option value="short">짧고 빠르게 (2~3문장)</option>
+      <option value="mid">팟캐스트 수다 (4~5문장)</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>방송 컨셉 / 시스템 지침</label>
+    <textarea id="sysPrompt" rows="2" onchange="saveState()"></textarea>
+  </div>
+
+  <div class="sec-head">
+    <b>AI 참가자</b>
+    <span id="spCount"></span>
+  </div>
+  <div id="speakerList"></div>
+  <button class="add" onclick="addSpeaker()">＋ AI 추가</button>
+  <p class="hint">
+    이름·공급자·모델 ID·페르소나를 넣고, 목소리와 피치·속도를 참가자마다 따로 맞출 수 있어요.
+    추가한 AI는 <b>데모 모드</b>에서도 이름·페르소나에 맞는 대사로 말합니다. 설정은 이 기기에 자동 저장됩니다.
+  </p>
+  <p class="hint" id="voiceHint"></p>
+  <div class="sec-head"><b>초기화</b></div>
+  <div class="row2">
+    <button class="ghost" onclick="restoreSpeakers()">↩️ 참가자 기본 3명으로</button>
+    <button class="danger" onclick="clearChat()">🗑️ 대화·녹음 초기화</button>
+  </div>
+</div>
+
+<div id="chat">
+  <div class="msg sys"><b>🎙️ 녹음</b>을 누르면 내 목소리가 녹음되고(말한 내용도 자동 입력 시도), <b>🔊 TTS</b>가 켜져 있으면 참가자들이 각자 목소리로 말합니다. AI는 <b>⚙️ AI 설정</b>에서 추가·삭제할 수 있어요.</div>
+</div>
+
+<div class="controls">
+  <button class="chip on" id="btnTts" onclick="toggleTts()">🔊 TTS 켜짐</button>
+  <button class="chip" id="btnRound" onclick="runRound()">▶ 한 바퀴 더</button>
+  <button class="chip" id="btnAuto" onclick="toggleAuto()">🔁 자동 수다</button>
+  <button class="chip" onclick="quickTopic('AI 시대에 인간 그림쟁이는 무엇으로 살아남을까?')">💡 주제 예시</button>
+</div>
+
+<footer>
+  <button id="recBtn" onclick="toggleRec()">🎙️ 녹음</button>
+  <textarea id="inputBox" rows="1" placeholder="말하거나 입력해 주세요..."></textarea>
+  <button class="primary" id="sendBtn" onclick="sendUser()">전송</button>
+</footer>
+
+<script>
+/* ───────────────────────── 기본값 ───────────────────────── */
+const LS_KEY = 'pod_v3';
+
+const DEFAULT_SYS = '너희는 지금 한국어 팟캐스트 녹음 중이다. 진행자(주연)가 던진 주제에 대해 앞사람의 말을 실제로 받아치고 반박하거나 맞장구치며 자연스러운 구어체로 대화해라. 너무 길게 설교하지 말고 티키타카가 살게 말하라.';
+
+const DEFAULT_SPEAKERS = [
+  { id: 'gpt',    name: 'GPT',     provider: 'openrouter', model: 'openai/gpt-5-mini',
+    persona: '너는 GPT다. 논리적이고 구조적으로 정리하되 가끔 엉뚱한 비유를 던진다.',
+    voiceURI: '', pitch: 0.92, rate: 1.02 },
+  { id: 'gemini', name: '제미나이', provider: 'gemini',     model: 'gemini-3.6-flash',
+    persona: '너는 제미나이다. 트렌드와 최신 사례에 밝고 수다스럽고 리액션이 크다.',
+    voiceURI: '', pitch: 1.15, rate: 1.12 },
+  { id: 'claude', name: '클로드',   provider: 'openrouter', model: 'anthropic/claude-haiku-5.5',
+    persona: '너는 클로드다. 섬세하고 직관적이며 앞사람의 빈틈을 콕 집어 반박하는 편이다.',
+    voiceURI: '', pitch: 1.00, rate: 0.98 }
+];
+
+const state = {
+  mode: 'demo',
+  geminiKey: '',
+  openrouterKey: '',
+  len: 'mid',
+  sys: DEFAULT_SYS,
+  tts: true,
+  speakers: clone(DEFAULT_SPEAKERS)
+};
+
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+/* ───────────────────────── 저장 / 불러오기 ───────────────────────── */
+function loadState() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch (_) {}
+  if (!s) {
+    // v2 설정이 있으면 모드·키·지침만 이어받는다.
+    try {
+      const old = JSON.parse(localStorage.getItem('pod_settings_v2') || 'null');
+      if (old) {
+        state.mode = old.modeSelect || state.mode;
+        state.geminiKey = old.geminiKey || '';
+        state.openrouterKey = old.openrouterKey || '';
+        state.len = old.lenSelect || state.len;
+        state.sys = old.sysPrompt || state.sys;
+      }
+    } catch (_) {}
+    return;
+  }
+  if (typeof s.mode === 'string') state.mode = s.mode;
+  if (typeof s.geminiKey === 'string') state.geminiKey = s.geminiKey;
+  if (typeof s.openrouterKey === 'string') state.openrouterKey = s.openrouterKey;
+  if (typeof s.len === 'string') state.len = s.len;
+  if (typeof s.sys === 'string' && s.sys.trim()) state.sys = s.sys;
+  if (typeof s.tts === 'boolean') state.tts = s.tts;
+  if (Array.isArray(s.speakers)) {
+    state.speakers = s.speakers.filter(x => x && typeof x === 'object').map(normalizeSpeaker);
+  }
+}
+
+function normalizeSpeaker(sp) {
+  return {
+    id: sp.id || 'sp' + Math.random().toString(36).slice(2, 9),
+    name: String(sp.name || '새 AI').slice(0, 30),
+    provider: sp.provider === 'gemini' ? 'gemini' : 'openrouter',
+    model: String(sp.model || ''),
+    persona: String(sp.persona || ''),
+    voiceURI: String(sp.voiceURI || ''),
+    pitch: clampNum(sp.pitch, 0.6, 1.5, 1.0),
+    rate: clampNum(sp.rate, 0.7, 1.4, 1.0)
+  };
+}
+function clampNum(v, min, max, dflt) {
+  const n = Number(v);
+  if (!isFinite(n)) return dflt;
+  return Math.min(max, Math.max(min, n));
+}
+
+function saveState() {
+  readGlobals();
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (_) {}
+}
+
+function readGlobals() {
+  const g = id => document.getElementById(id);
+  state.mode = g('modeSelect').value;
+  state.geminiKey = g('geminiKey').value.trim();
+  state.openrouterKey = g('openrouterKey').value.trim();
+  state.len = g('lenSelect').value;
+  state.sys = g('sysPrompt').value;
+}
+
+function paintGlobals() {
+  const g = id => document.getElementById(id);
+  g('modeSelect').value = state.mode;
+  g('geminiKey').value = state.geminiKey;
+  g('openrouterKey').value = state.openrouterKey;
+  g('lenSelect').value = state.len;
+  g('sysPrompt').value = state.sys;
+  const b = document.getElementById('btnTts');
+  b.classList.toggle('on', state.tts);
+  b.textContent = state.tts ? '🔊 TTS 켜짐' : '🔇 TTS 꺼짐';
+}
+
+/* ───────────────────────── 목소리 목록 ───────────────────────── */
+let voices = [];
+let voicesReady = false;
+
+function isKo(v) { return /^ko/i.test(v.lang || ''); }
+
+function refreshVoices(quiet) {
+  try { voices = (window.speechSynthesis && speechSynthesis.getVoices()) || []; } catch (_) { voices = []; }
+  voices = voices.slice().sort((a, b) => {
+    const ka = isKo(a) ? 0 : 1, kb = isKo(b) ? 0 : 1;
+    if (ka !== kb) return ka - kb;
+    if ((a.lang || '') !== (b.lang || '')) return (a.lang || '').localeCompare(b.lang || '');
+    return (a.name || '').localeCompare(b.name || '');
+  });
+  voicesReady = voices.length > 0;
+  document.querySelectorAll('select[data-field="voiceURI"]').forEach(sel => {
+    const want = sel.value;
+    fillVoiceOptions(sel, want);
+  });
+  const hint = document.getElementById('voiceHint');
+  if (hint) {
+    hint.innerHTML = voices.length
+      ? '사용 가능한 목소리 ' + voices.length + '개 (한국어 음성이 위에 옵니다). 각 카드의 <b>미리듣기</b>로 확인하세요.'
+      : '목소리 목록을 아직 못 받았어요. 아이폰은 첫 <b>미리듣기</b>나 발화 후 목록이 채워집니다 — 한 번 눌러 보세요.';
+  }
+  if (!quiet) renderSpeakers(false);
+}
+
+function fillVoiceOptions(sel, selected) {
+  const cur = selected !== undefined ? selected : sel.value;
+  const head = '<option value="">자동 (한국어 음성 자동 배정)</option>';
+  const body = voices.map(v =>
+    '<option value="' + escAttr(v.voiceURI || v.name) + '">' +
+      esc(v.name || '이름없음') + ' · ' + esc(v.lang || '') + (isKo(v) ? ' 🇰🇷' : '') +
+    '</option>'
+  ).join('');
+  sel.innerHTML = head + body;
+  if (cur) {
+    const ok = Array.prototype.some.call(sel.options, o => o.value === cur);
+    if (ok) sel.value = cur;
+  }
+}
+
+function hashStr(s) {
+  let h = 0;
+  s = String(s || '');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+function voiceFor(sp) {
+  if (!voices.length) return null;
+  if (sp.voiceURI) {
+    const hit = voices.find(v => (v.voiceURI || v.name) === sp.voiceURI);
+    if (hit) return hit;
+  }
+  const ko = voices.filter(isKo);
+  const pool = ko.length ? ko : voices;
+  const idx = sp.id === 'gpt' ? 0 : sp.id === 'gemini' ? 1 : sp.id === 'claude' ? 2 : hashStr(sp.name) % pool.length;
+  return pool[idx % pool.length];
+}
+
+/* iOS: 첫 사용자 제스처 안에서 한 번은 speak()를 불러야 이후 자동 발화가 허용된다. */
+let speechUnlocked = false;
+function unlockSpeech() {
+  if (speechUnlocked || !window.speechSynthesis) return;
+  speechUnlocked = true;
+  try {
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    u.lang = 'ko-KR';
+    speechSynthesis.speak(u);
+    speechSynthesis.cancel();
+  } catch (_) {}
+  setTimeout(() => refreshVoices(true), 350);
+  setTimeout(() => refreshVoices(true), 1200);
+}
+document.addEventListener('pointerdown', unlockSpeech, { once: true });
+document.addEventListener('touchstart', unlockSpeech, { once: true });
+
+if (window.speechSynthesis) {
+  speechSynthesis.onvoiceschanged = () => refreshVoices(true);
+}
+
+/* ───────────────────────── 참가자 UI ───────────────────────── */
+function renderSpeakers(scrollToId) {
+  const list = document.getElementById('speakerList');
+  list.innerHTML = '';
+  state.speakers.forEach((sp, i) => list.appendChild(speakerCard(sp, i)));
+  document.getElementById('spCount').textContent =
+    state.speakers.length ? state.speakers.length + '명' : '없음';
+  if (!state.speakers.length) {
+    const empty = document.createElement('div');
+    empty.className = 'hint';
+    empty.style.textAlign = 'center';
+    empty.textContent = '참가자가 없어요. 아래 ＋ AI 추가로 한 명 넣어 주세요.';
+    list.appendChild(empty);
+  }
+  if (scrollToId) {
+    const card = list.querySelector('[data-card="' + scrollToId + '"]');
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const input = card.querySelector('input[data-field="name"]');
+      if (input) setTimeout(() => input.focus(), 260);
+    }
+  }
+}
+
+function speakerCard(sp, index) {
+  const wrap = document.createElement('div');
+  wrap.className = 'sp-card';
+  wrap.dataset.card = sp.id;
+
+  const c = colorOf(sp);
+
+  wrap.innerHTML =
+    '<div class="sp-head">' +
+      '<span class="sp-dot" style="background:' + c.solid + '"></span>' +
+      '<span class="sp-title">' + esc(sp.name || '이름없음') + '</span>' +
+      '<button data-act="preview" title="미리듣기">🔊 미리듣기</button>' +
+      '<button data-act="remove" class="danger" title="삭제">✕</button>' +
+    '</div>' +
+    '<div class="field">' +
+      '<label>이름</label>' +
+      '<input data-field="name" value="' + escAttr(sp.name) + '" placeholder="예: Grok, DeepSeek, 해적 선장" maxlength="30" />' +
+    '</div>' +
+    '<div class="row2">' +
+      '<div class="field">' +
+        '<label>공급자</label>' +
+        '<select data-field="provider">' +
+          '<option value="openrouter">OpenRouter</option>' +
+          '<option value="gemini">Gemini 직접</option>' +
+        '</select>' +
+      '</div>' +
+      '<div class="field">' +
+        '<label>모델 ID</label>' +
+        '<input data-field="model" value="' + escAttr(sp.model) + '" placeholder="' + (sp.provider === 'gemini' ? 'gemini-3.6-flash' : 'x-ai/grok-3') + '" autocapitalize="off" autocorrect="off" />' +
+      '</div>' +
+    '</div>' +
+    '<div class="field">' +
+      '<label>페르소나 / 역할 지시</label>' +
+      '<textarea data-field="persona" rows="2" placeholder="예: 너는 Grok이다. 직설적이고 유머가 많으며 팩트를 좋아한다.">' + esc(sp.persona) + '</textarea>' +
+    '</div>' +
+    '<div class="field">' +
+      '<label>목소리</label>' +
+      '<select data-field="voiceURI"></select>' +
+    '</div>' +
+    '<div class="row2">' +
+      '<div class="field">' +
+        '<label>피치 <span class="slider-val" data-lbl="pitch">' + sp.pitch.toFixed(2) + '</span></label>' +
+        '<div class="slider-line"><input type="range" data-field="pitch" min="0.6" max="1.5" step="0.05" value="' + sp.pitch + '" /></div>' +
+      '</div>' +
+      '<div class="field">' +
+        '<label>속도 <span class="slider-val" data-lbl="rate">' + sp.rate.toFixed(2) + '</span></label>' +
+        '<div class="slider-line"><input type="range" data-field="rate" min="0.7" max="1.4" step="0.05" value="' + sp.rate + '" /></div>' +
+      '</div>' +
+    '</div>';
+
+  wrap.querySelector('select[data-field="provider"]').value = sp.provider;
+  const voiceSel = wrap.querySelector('select[data-field="voiceURI"]');
+  fillVoiceOptions(voiceSel, sp.voiceURI);
+  return wrap;
+}
+
+function findSpeaker(id) { return state.speakers.find(s => s.id === id); }
+
+function addSpeaker() {
+  const sp = normalizeSpeaker({
+    id: 'sp' + Date.now().toString(36),
+    name: '새 AI',
+    provider: 'openrouter',
+    model: '',
+    persona: '',
+    voiceURI: '',
+    pitch: 1.0,
+    rate: 1.0
+  });
+  state.speakers.push(sp);
+  saveState();
+  renderSpeakers(sp.id);
+  markDirty();
+}
+
+function removeSpeaker(id) {
+  const sp = findSpeaker(id);
+  if (!sp) return;
+  if (!confirm('"' + (sp.name || '이 AI') + '" 참가자를 이 방에서 뺄까요?')) return;
+  const card = document.querySelector('[data-card="' + id + '"]');
+  const done = () => {
+    state.speakers = state.speakers.filter(s => s.id !== id);
+    saveState();
+    renderSpeakers();
+    markDirty();
+  };
+  if (card) { card.classList.add('removing'); setTimeout(done, 170); } else done();
+}
+
+function restoreSpeakers() {
+  if (!confirm('참가자를 기본 3명(GPT·제미나이·클로드)으로 되돌릴까요? 추가한 AI와 목소리 설정은 사라집니다.')) return;
+  state.speakers = clone(DEFAULT_SPEAKERS);
+  saveState();
+  renderSpeakers();
+  markDirty();
+}
+
+/* 설정 패널 안의 입력 처리 (이벤트 위임) */
+const speakerListEl = document.getElementById('speakerList');
+
+speakerListEl.addEventListener('input', e => {
+  const el = e.target;
+  const card = el.closest('[data-card]');
+  if (!card) return;
+  const sp = findSpeaker(card.dataset.card);
+  if (!sp) return;
+  const field = el.dataset.field;
+  if (!field) return;
+
+  if (field === 'name') {
+    sp.name = el.value.slice(0, 30);
+    card.querySelector('.sp-title').textContent = sp.name || '이름없음';
+    const dot = card.querySelector('.sp-dot');
+    if (dot) dot.style.background = colorOf(sp).solid;
+    document.getElementById('spCount').textContent = state.speakers.length + '명';
+  } else if (field === 'model' || field === 'persona') {
+    sp[field] = el.value;
+  } else if (field === 'pitch' || field === 'rate') {
+    sp[field] = clampNum(el.value, field === 'pitch' ? 0.6 : 0.7, field === 'pitch' ? 1.5 : 1.4, 1.0);
+    const lbl = card.querySelector('[data-lbl="' + field + '"]');
+    if (lbl) lbl.textContent = sp[field].toFixed(2);
+  }
+});
+
+speakerListEl.addEventListener('change', e => {
+  const el = e.target;
+  const card = el.closest('[data-card]');
+  if (!card) return;
+  const sp = findSpeaker(card.dataset.card);
+  if (!sp) return;
+  const field = el.dataset.field;
+  if (field === 'provider') {
+    sp.provider = el.value === 'gemini' ? 'gemini' : 'openrouter';
+    const modelInput = card.querySelector('input[data-field="model"]');
+    if (modelInput) modelInput.placeholder = sp.provider === 'gemini' ? 'gemini-3.6-flash' : 'x-ai/grok-3';
+  } else if (field === 'voiceURI') {
+    sp.voiceURI = el.value;
+  }
+  saveState();
+});
+
+speakerListEl.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const card = btn.closest('[data-card]');
+  if (!card) return;
+  const sp = findSpeaker(card.dataset.card);
+  if (!sp) return;
+  if (btn.dataset.act === 'remove') removeSpeaker(sp.id);
+  if (btn.dataset.act === 'preview') previewVoice(sp);
+});
+
+function previewVoice(sp) {
+  if (!window.speechSynthesis) { alert('이 브라우저는 음성 합성을 지원하지 않아요.'); return; }
+  unlockSpeech();
+  speechSynthesis.cancel();
+  const sample = '안녕하세요, ' + (sp.name || '새 AI') + '입니다. 이 목소리와 속도로 팟캐스트에서 말하게 됩니다.';
+  speakChunk(sp, splitChunks(sample)[0], true);
+}
+
+/* ───────────────────────── 채팅 ───────────────────────── */
+let history = [];
+let recordings = [];
+let busy = false;
+let autoRunning = false;
+let ttsEnabled = true;
+
+let mediaRecorder = null;
+let audioChunks = [];
+let recognition = null;
+let isRecording = false;
+let lastAudioUrl = null;
+
+const PALETTE = [
+  [16, 163, 127], [78, 141, 245], [217, 119, 87], [168, 85, 247], [234, 179, 8],
+  [236, 72, 153], [6, 182, 212], [132, 204, 22], [249, 115, 22], [99, 102, 241]
+];
+function colorOf(sp) {
+  let idx;
+  if (sp.id === 'gpt') idx = 0;
+  else if (sp.id === 'gemini') idx = 1;
+  else if (sp.id === 'claude') idx = 2;
+  else if (sp.id === 'user') idx = 9;
+  else idx = (hashStr(sp.name || sp.id) % (PALETTE.length - 1)) + 3;
+  const c = PALETTE[idx % PALETTE.length];
+  return {
+    solid: 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')',
+    badge: 'background: rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0.18); color: rgb(' +
+      Math.min(255, c[0] + 90) + ',' + Math.min(255, c[1] + 90) + ',' + Math.min(255, c[2] + 90) + ');'
+  };
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+}
+function escAttr(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function toggleSettings() { document.getElementById('settingsPanel').classList.toggle('open'); }
+
+function toggleTts() {
+  ttsEnabled = !ttsEnabled;
+  state.tts = ttsEnabled;
+  saveState();
+  const b = document.getElementById('btnTts');
+  b.classList.toggle('on', ttsEnabled);
+  b.textContent = ttsEnabled ? '🔊 TTS 켜짐' : '🔇 TTS 꺼짐';
+  if (!ttsEnabled && window.speechSynthesis) speechSynthesis.cancel();
+}
+
+function clearChat() {
+  history = []; recordings = []; lastAudioUrl = null;
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  document.getElementById('chat').innerHTML = '<div class="msg sys">새 대화를 시작할 준비가 됐어요.</div>';
+}
+
+function addBubble(role, name, badgeStyle, text, audioUrl = null, ext = 'webm', speaker = null) {
+  const chat = document.getElementById('chat');
+  const div = document.createElement('div');
+  div.className = 'msg ' + (role === 'user' ? 'user' : 'ai');
+  let html = '<div class="badge" style="' + badgeStyle + '">' + esc(name) + '</div><div>' + esc(text) + '</div>';
+  if (audioUrl) {
+    const idx = recordings.length + 1;
+    recordings.push({ url: audioUrl, idx });
+    html += '<div class="audio-row"><audio controls src="' + audioUrl + '"></audio>' +
+      '<a href="' + audioUrl + '" download="host_take_' + idx + '.' + ext + '" style="color:#bfb0ff;font-size:12px;">⬇️ 저장</a></div>';
+  }
+  div.innerHTML = html;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  history.push({ role, name, text });
+}
+
+/* 문장 단위로 끊어 읽기 (iOS에서 긴 문장이 잘리는 문제 완화) */
+function splitChunks(text, max) {
+  max = max || 110;
+  const flat = String(text).replace(/\s+/g, ' ').trim();
+  const parts = flat.replace(/([.!?。…])\s+/g, '$1\u0001').split('\u0001');
+  const out = [];
+  let buf = '';
+  parts.forEach(p => {
+    if ((buf + ' ' + p).trim().length > max && buf) { out.push(buf.trim()); buf = p; }
+    else buf = (buf + ' ' + p).trim();
+  });
+  if (buf) out.push(buf.trim());
+  // 마침표 없는 아주 긴 문장은 강제로 자른다
+  const final = [];
+  out.forEach(p => {
+    let rest = p;
+    while (rest.length > max * 1.6) { final.push(rest.slice(0, max)); rest = rest.slice(max); }
+    if (rest) final.push(rest);
+  });
+  return final.length ? final : [flat];
+}
+
+function speakChunk(sp, text, force) {
+  return new Promise(resolve => {
+    if ((!ttsEnabled && !force) || !window.speechSynthesis) return resolve();
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      const v = voiceFor(sp);
+      if (v) { u.voice = v; u.lang = v.lang || 'ko-KR'; } else u.lang = 'ko-KR';
+      u.pitch = clampNum(sp.pitch, 0.6, 1.5, 1.0);
+      u.rate = clampNum(sp.rate, 0.7, 1.4, 1.0);
+      u.onend = () => resolve();
+      u.onerror = () => resolve();
+      speechSynthesis.speak(u);
+    } catch (_) { resolve(); }
+  });
+}
+
+async function speakText(text, sp) {
+  if (!ttsEnabled || !window.speechSynthesis) return;
+  const chunks = splitChunks(text);
+  for (let i = 0; i < chunks.length; i++) {
+    await speakChunk(sp, chunks[i]);
+    if (!ttsEnabled) break;
+  }
+}
+
+/* ───────────────────────── 녹음 ───────────────────────── */
+async function toggleRec() {
+  const btn = document.getElementById('recBtn');
+  if (!isRecording) {
+    try {
+      unlockSpeech();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunks = [];
+      const mime = (window.MediaRecorder && MediaRecorder.isTypeSupported('audio/mp4')) ? 'audio/mp4' : 'audio/webm';
+      mediaRecorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(audioChunks, { type: mime || 'audio/webm' });
+        lastAudioUrl = URL.createObjectURL(blob);
+        stream.getTracks().forEach(t => t.stop());
+      };
+      mediaRecorder.start();
+
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SR) {
+        recognition = new SR();
+        recognition.lang = 'ko-KR';
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.onresult = e => {
+          let txt = '';
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            if (e.results[i].isFinal) txt += e.results[i][0].transcript + ' ';
+          }
+          if (txt.trim()) {
+            const box = document.getElementById('inputBox');
+            box.value = (box.value ? box.value + ' ' : '') + txt.trim();
+          }
+        };
+        try { recognition.start(); } catch (_) {}
+      }
+      isRecording = true;
+      btn.classList.add('rec');
+      btn.textContent = '⏹️ 멈춤';
+    } catch (e) {
+      alert('마이크 권한을 허용해 주세요! (' + e.message + ')');
+    }
+  } else {
+    isRecording = false;
+    btn.classList.remove('rec');
+    btn.textContent = '🎙️ 녹음';
+    if (recognition) { try { recognition.stop(); } catch (_) {} }
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  }
+}
+
+function quickTopic(t) {
+  document.getElementById('inputBox').value = t;
+  sendUser();
+}
+
+async function sendUser() {
+  unlockSpeech();
+  if (isRecording) await toggleRec();
+  await new Promise(r => setTimeout(r, 150));
+  const box = document.getElementById('inputBox');
+  const txt = box.value.trim() || (lastAudioUrl ? '(진행자 음성 멘트 녹음됨)' : '');
+  if (!txt || busy) return;
+  box.value = '';
+  const url = lastAudioUrl;
+  lastAudioUrl = null;
+  const ext = (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/mp4')) ? 'm4a' : 'webm';
+  addBubble('user', '주연 (진행자)', colorOf({ id: 'user', name: '주연' }).badge, txt, url, ext);
+  await runRound();
+}
+
+/* ───────────────────────── 한 바퀴 ───────────────────────── */
+async function runRound() {
+  if (busy) return;
+  if (!state.speakers.length) {
+    addBubble('assistant', '시스템', 'background: rgba(255,180,180,.15); color:#ffb4b4;',
+      'AI 참가자가 없어요. ⚙️ AI 설정에서 ＋ AI 추가로 한 명 넣어 주세요.');
+    return;
+  }
+  unlockSpeech();
+  busy = true;
+  document.getElementById('sendBtn').disabled = true;
+  document.getElementById('btnRound').disabled = true;
+  try {
+    for (const sp of state.speakers.slice()) {
+      if (!findSpeaker(sp.id)) continue; // 진행 중 삭제된 참가자 건너뜀
+      const reply = await askSpeaker(sp);
+      addBubble('assistant', sp.name || 'AI', colorOf(sp).badge, reply, null, 'webm', sp);
+      if (ttsEnabled) await speakText(reply, sp);
+      await new Promise(r => setTimeout(r, 250));
+    }
+  } catch (e) {
+    addBubble('assistant', '시스템', 'background: rgba(255,180,180,.15); color:#ffb4b4;', '⚠️ 오류: ' + e.message);
+    autoRunning = false;
+    updateAutoBtn();
+  } finally {
+    busy = false;
+    document.getElementById('sendBtn').disabled = false;
+    document.getElementById('btnRound').disabled = false;
+  }
+}
+
+function toggleAuto() {
+  unlockSpeech();
+  autoRunning = !autoRunning;
+  updateAutoBtn();
+  if (autoRunning) autoLoop();
+}
+function updateAutoBtn() {
+  const b = document.getElementById('btnAuto');
+  b.textContent = autoRunning ? '⏸️ 자동 멈춤' : '🔁 자동 수다';
+  b.classList.toggle('on', autoRunning);
+}
+async function autoLoop() {
+  while (autoRunning) {
+    if (!busy) await runRound();
+    await new Promise(r => setTimeout(r, 800));
+  }
+}
+
+/* ───────────────────────── 말 생성 ───────────────────────── */
+function lastSpeakerName(excludeSp) {
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (history[i].role === 'user') return '진행자';
+    if (history[i].name !== excludeSp.name) return history[i].name;
+  }
+  return '앞사람';
+}
+
+function lastTopic() {
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (history[i].role === 'user') return history[i].text;
+  }
+  return history.length ? history[history.length - 1].text : '오늘 주제';
+}
+
+function personaBit(sp) {
+  const p = String(sp.persona || '').replace(/\s+/g, ' ').trim();
+  if (!p) return '';
+  const first = p.split(/[.。!?]/)[0].trim();
+  return first.slice(0, 48);
+}
+
+function demoLine(sp, topic, prevName) {
+  const t = String(topic || '오늘 이야기').replace(/\s+/g, ' ').trim().slice(0, 26) || '오늘 이야기';
+  const prev = prevName && prevName !== sp.name ? prevName : '아까 그 얘기';
+  const key = (sp.name || '').toLowerCase();
+
+  if (sp.id === 'gpt' || /^gpt/.test(key)) {
+    return '진행자님이 말씀하신 "' + t + '" 이걸 정리해 보면, 결국 기술이 어디까지 대신하느냐보다 누가 어떤 시선으로 만들었느냐가 남는 문제예요. ' +
+      prev + ' 얘기도 결국 그 맥락값 이야기고요.';
+  }
+  if (sp.id === 'gemini' || /제미나|gemini/.test(key)) {
+    return '어, ' + prev + ' 말도 맞는데 솔직히 요즘 유튜브 보면 포장 잘하는 쪽이 먼저 터져요! "' + t + '"도 그렇고, 손맛이랑 엉뚱한 캐릭터 하나 잡으면 알고리즘이 확 밀어주더라고요.';
+  }
+  if (sp.id === 'claude' || /클로드|claude/.test(key)) {
+    return '잠깐만, 두 분 다 너무 예쁜 말만 하시는데요. 창작자 입장에선 "' + t + '"를 직접 해야 하나 싶은 현타부터 와요. 결국 재미가 있어야 계속하죠.';
+  }
+
+  // 사용자가 추가한 AI: 이름·페르소나를 살린 데모 대사
+  const bit = personaBit(sp);
+  const templates = [
+    '저는 ' + (sp.name || '새 AI') + '입니다. "' + t + '"라면 저는 ' + prev + '와는 조금 다른 각도로 보고 싶어요.' +
+      (bit ? ' 제 역할은 "' + bit + '" 쪽이니까요.' : '') + ' 결국 사람이 어디까지 맡기고 어디부터 직접 할지의 문제 같아요.',
+    (sp.name || '새 AI') + '입니다. 방금 ' + prev + ' 말 들으면서 "' + t + '"에 한 가지 더 붙이고 싶어졌어요.' +
+      (bit ? ' 저는 ' + bit + ' 관점에서 보는데,' : '') + ' 그렇게 하면 오히려 사람이 할 일이 더 선명해지더라고요.',
+    '음, "' + t + '"… 저(' + (sp.name || '새 AI') + ')는 좀 다르게 봐요. ' + prev + '처럼 결론부터 내리기보다, 한 번 뒤집어서 물어보는 게 낫다고 생각해요.' +
+      (bit ? ' 제가 ' + bit + ' 쪽이라 그런지도 모르겠네요.' : '')
+  ];
+  return templates[hashStr(sp.name || sp.id) % templates.length];
+}
+
+async function askSpeaker(sp) {
+  const mode = document.getElementById('modeSelect').value;
+  if (mode === 'demo') {
+    await new Promise(r => setTimeout(r, 450));
+    return demoLine(sp, lastTopic(), lastSpeakerName(sp));
+  }
+
+  const lenRule = document.getElementById('lenSelect').value === 'short'
+    ? '반드시 2~3문장으로 짧고 찰지게 답하라.'
+    : '4~5문장 정도로 자연스러운 구어체 수다처럼 답하라.';
+  const others = state.speakers.filter(s => s.id !== sp.id).map(s => s.name).join(', ') || '다른 참가자';
+  const sys = document.getElementById('sysPrompt').value + '\n' +
+    (sp.persona || ('너는 ' + sp.name + '다.')) + '\n' + lenRule +
+    '\n대화 기록에 나온 다른 AI의 이름(' + others + ')을 직접 부르며 앞말을 받아쳐라. 자기 이름 말머리(예: "' + sp.name + ':")는 붙이지 마라.';
+  const transcript = history.slice(-15).map(m => m.name + ': ' + m.text).join('\n');
+  const prompt = '지금까지의 대화:\n' + transcript + '\n\n이제 ' + (sp.name || 'AI') + ' 차례다. 이어서 말하라.';
+  const model = (sp.model || '').trim();
+
+  if (sp.provider === 'gemini') {
+    const key = document.getElementById('geminiKey').value.trim();
+    if (!key) throw new Error(sp.name + ': Google AI Studio 키가 비어 있어요. (⚙️ 확인)');
+    if (!model) throw new Error(sp.name + ': 모델 ID가 비어 있어요. (⚙️ 확인)');
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: sys }] },
+        contents: [{ role: 'user', parts: [{ text: prompt }] }]
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(sp.name + ': ' + (data.error && data.error.message ? data.error.message : 'Gemini 호출 실패'));
+    const cand = data.candidates && data.candidates[0];
+    const part = cand && cand.content && cand.content.parts && cand.content.parts[0];
+    return (part && part.text ? part.text.trim() : '') || '(응답 없음)';
+  }
+
+  const orKey = document.getElementById('openrouterKey').value.trim();
+  if (!orKey) throw new Error(sp.name + ': OpenRouter 키가 비어 있어요. (⚙️ 확인)');
+  if (!model) throw new Error(sp.name + ': 모델 ID가 비어 있어요. (⚙️ 화면에서 입력)');
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + orKey
+    },
+    body: JSON.stringify({
+      model: model,
+      messages: [
+        { role: 'system', content: sys },
+        { role: 'user', content: prompt }
+      ]
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(sp.name + ': ' + (data.error && data.error.message ? data.error.message : '호출 실패'));
+  const msg = data.choices && data.choices[0] && data.choices[0].message;
+  return (msg && msg.content ? msg.content.trim() : '') || '(응답 없음)';
+}
+
+/* ───────────────────────── 대본 저장 ───────────────────────── */
+function exportTxt() {
+  if (!history.length) { alert('저장할 대화가 아직 없어요.'); return; }
+  const lines = history.map(m => '[' + m.name + ']\n' + m.text + '\n').join('\n');
+  const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'ai_podcast_' + new Date().toISOString().slice(0, 10) + '.txt';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+/* ───────────────────────── 시작 ───────────────────────── */
+function markDirty() {}
+
+function boot() {
+  loadState();
+  ttsEnabled = state.tts !== false;
+  paintGlobals();
+  renderSpeakers();
+  refreshVoices(true);
+  // 일부 브라우저는 목소리 목록을 늦게 준다.
+  setTimeout(() => refreshVoices(true), 300);
+  setTimeout(() => refreshVoices(true), 1000);
+  voicesAreLoaded();
+}
+
+function voicesAreLoaded() {
+  if (!window.speechSynthesis) return;
+  try { if (speechSynthesis.getVoices().length) return; } catch (_) { return; }
+  // 아직이면 짧게 반복 확인
+  let tries = 0;
+  const t = setInterval(() => {
+    tries++;
+    const n = (speechSynthesis.getVoices() || []).length;
+    if (n > 0 || tries > 20) { clearInterval(t); refreshVoices(true); }
+  }, 500);
+}
+
+boot();
+</script>
+</body>
+</html>
