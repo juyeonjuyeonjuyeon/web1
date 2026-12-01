@@ -210,10 +210,10 @@ const DEFAULT_SYS = '너희는 지금 한국어 팟캐스트 녹음 중이다. �
 const DEFAULT_SPEAKERS = [
   { id: 'gpt',    name: 'GPT',     provider: 'openrouter', model: 'openai/gpt-5-mini',
     persona: '너는 GPT다. 논리적이고 구조적으로 정리하되 가끔 엉뚱한 비유를 던진다.',
-    voiceURI: '', pitch: 0.92, rate: 1.02 },
+    voiceURI: '', pitch: 0.90, rate: 1.00 },
   { id: 'gemini', name: '제미나이', provider: 'gemini',     model: 'gemini-3.6-flash',
     persona: '너는 제미나이다. 트렌드와 최신 사례에 밝고 수다스럽고 리액션이 크다.',
-    voiceURI: '', pitch: 1.15, rate: 1.12 },
+    voiceURI: '', pitch: 1.15, rate: 1.10 },
   { id: 'claude', name: '클로드',   provider: 'openrouter', model: 'anthropic/claude-haiku-5.5',
     persona: '너는 클로드다. 섬세하고 직관적이며 앞사람의 빈틈을 콕 집어 반박하는 편이다.',
     voiceURI: '', pitch: 1.00, rate: 0.98 }
@@ -268,14 +268,20 @@ function normalizeSpeaker(sp) {
     model: String(sp.model || ''),
     persona: String(sp.persona || ''),
     voiceURI: String(sp.voiceURI || ''),
-    pitch: clampNum(sp.pitch, 0.6, 1.5, 1.0),
-    rate: clampNum(sp.rate, 0.7, 1.4, 1.0)
+    pitch: snapStep(sp.pitch, 0.6, 1.5, 1.0),
+    rate: snapStep(sp.rate, 0.7, 1.4, 1.0)
   };
 }
 function clampNum(v, min, max, dflt) {
   const n = Number(v);
   if (!isFinite(n)) return dflt;
   return Math.min(max, Math.max(min, n));
+}
+
+/* 슬라이더는 0.05 단위라, 저장값도 같은 격자에 맞춰야 표시와 실제 값이 어긋나지 않는다. */
+function snapStep(v, min, max, dflt) {
+  const n = clampNum(v, min, max, dflt);
+  return Math.round(n / 0.05) * 0.05;
 }
 
 function saveState() {
@@ -530,7 +536,7 @@ speakerListEl.addEventListener('input', e => {
   } else if (field === 'model' || field === 'persona') {
     sp[field] = el.value;
   } else if (field === 'pitch' || field === 'rate') {
-    sp[field] = clampNum(el.value, field === 'pitch' ? 0.6 : 0.7, field === 'pitch' ? 1.5 : 1.4, 1.0);
+    sp[field] = snapStep(el.value, field === 'pitch' ? 0.6 : 0.7, field === 'pitch' ? 1.5 : 1.4, 1.0);
     const lbl = card.querySelector('[data-lbl="' + field + '"]');
     if (lbl) lbl.textContent = sp[field].toFixed(2);
   }
@@ -668,19 +674,32 @@ function splitChunks(text, max) {
   return final.length ? final : [flat];
 }
 
+/* 한 문장을 읽는다. 발화가 끝나지 않는 환경(음성 장치 없음·엔진 먹통)에서도
+   다음 대사로 넘어가도록 길이에 따른 안전 타임아웃을 둔다. */
 function speakChunk(sp, text, force) {
   return new Promise(resolve => {
     if ((!ttsEnabled && !force) || !window.speechSynthesis) return resolve();
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(watchdog);
+      resolve();
+    };
+    const watchdog = setTimeout(() => {
+      try { speechSynthesis.cancel(); } catch (_) {}
+      finish();
+    }, Math.max(4000, text.length * 160 + 2000));
     try {
       const u = new SpeechSynthesisUtterance(text);
       const v = voiceFor(sp);
       if (v) { u.voice = v; u.lang = v.lang || 'ko-KR'; } else u.lang = 'ko-KR';
-      u.pitch = clampNum(sp.pitch, 0.6, 1.5, 1.0);
-      u.rate = clampNum(sp.rate, 0.7, 1.4, 1.0);
-      u.onend = () => resolve();
-      u.onerror = () => resolve();
+      u.pitch = snapStep(sp.pitch, 0.6, 1.5, 1.0);
+      u.rate = snapStep(sp.rate, 0.7, 1.4, 1.0);
+      u.onend = finish;
+      u.onerror = finish;
       speechSynthesis.speak(u);
-    } catch (_) { resolve(); }
+    } catch (_) { finish(); }
   });
 }
 
