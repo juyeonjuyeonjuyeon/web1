@@ -1232,20 +1232,21 @@ function demoLine(sp, topic, prevName) {
   return templates[(turn - 1) % templates.length];
 }
 
-/* 공통 말투 지침: 캐릭터를 억지로 연기하지 말고, 비서 말투 대신 구어체 추임새를 섞는다. */
+/* 공통 말투 지침: 비서 말투 대신 구어체 추임새를 섞고, 짧게 끊어 말한다. */
 function toneRule(len) {
   const n = len === 'mid' ? '4~5문장' : '2~3문장';
-  return '억지로 정해진 캐릭터를 연기하지 말고, 너(해당 AI 모델) 본연의 사고방식과 스타일 그대로 자연스럽게 말하라. ' +
-    '단 \'대표님/죄송합니다\' 같은 비서·조수 말투는 쓰지 말고, 팟캐스트 패널처럼 \'어...\', \'솔직히\', \'하하\' 같은 구어체 추임새를 자연스럽게 섞어 ' +
+  return '단 \'대표님/죄송합니다\' 같은 비서·조수 말투는 쓰지 말고, 팟캐스트 패널처럼 \'어...\', \'솔직히\', \'하하\' 같은 구어체 추임새를 자연스럽게 섞어 ' +
     n + '으로 짧고 리듬감 있게 말하라. 한 번에 몰아서 길게 쏟아내지 말고 숨을 쉬듯 끊어 가라.';
 }
+
+const BE_YOURSELF = '억지로 정해진 캐릭터를 연기하지 말고, 너(해당 AI 모델) 본연의 사고방식과 스타일 그대로 자연스럽게 말하라.';
 
 function builtSystem(sp, len) {
   const p = String(sp.persona || '').replace(/\s+/g, ' ').trim();
   const others = state.speakers.filter(s => s.id !== sp.id).map(s => s.name).filter(Boolean).join(', ') || '다른 참가자';
   const parts = [String(state.sys || DEFAULT_SYS)];
-  if (p) parts.push('사용자가 이 참가자에게 정해 준 역할이 있다. 그 역할은 그대로 따르라: ' + p);
-  parts.push(toneRule(len));
+  if (p) parts.push('사용자가 이 참가자에게 정해 준 역할이 있다. 그 역할을 그대로 연기하라: ' + p + ' ' + toneRule(len));
+  else parts.push(BE_YOURSELF + ' ' + toneRule(len));
   parts.push('대화 기록에 나온 다른 AI의 이름(' + others + ')을 직접 부르며 앞말을 받아쳐라. 자기 이름 말머리(예: "' + (sp.name || 'AI') + ':")는 붙이지 마라.');
   return parts.join('\n');
 }
