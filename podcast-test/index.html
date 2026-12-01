@@ -959,6 +959,21 @@ function stopRecUI() {
 }
 
 /* 말하는 동안 중간 인식 결과를 미리 보여 주고, 문장이 끝나면 입력창에 넣는다. */
+/* 화면에만 떠 있고 아직 확정되지 않은(interim) 받아쓰기. 기기가 끊기는 순간에도 잃지 않게 들고 있는다. */
+let currentInterim = '';
+
+/* 미확정 받아쓰기를 입력창에 붙인다. 붙일 게 있으면 true. */
+function flushInterim() {
+  const piece = String(currentInterim || '').trim();
+  currentInterim = '';
+  if (!piece) return false;
+  const box = document.getElementById('inputBox');
+  if (box) box.value = (box.value ? box.value + ' ' : '') + piece;
+  const pv = document.getElementById('recPreview');
+  if (pv) pv.textContent = '✅ 입력 상자에 넣었어요 · 고쳐도 됩니다';
+  return true;
+}
+
 function startRecognition() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const pv = document.getElementById('recPreview');
@@ -968,6 +983,7 @@ function startRecognition() {
     return;
   }
   try {
+    currentInterim = '';
     recognition = new SR();
     recognition.lang = 'ko-KR';
     recognition.continuous = true;
@@ -981,11 +997,13 @@ function startRecognition() {
         else interim += t;
       }
       if (finalTxt.trim()) {
+        currentInterim = '';   // 확정된 말은 바로 입력창으로 들어간다
         const box = document.getElementById('inputBox');
         box.value = (box.value ? box.value + ' ' : '') + finalTxt.trim();
       }
+      currentInterim = interim.trim();   // 마지막으로 들린 미확정 문장만 남긴다
       if (!pv) return;
-      if (interim.trim()) pv.textContent = '🎧 듣는 중: ' + interim.trim();
+      if (currentInterim) pv.textContent = '🎧 듣는 중: ' + currentInterim;
       else if (finalTxt.trim()) pv.textContent = '✅ 입력 상자에 넣었어요 · 고쳐도 됩니다';
       else pv.textContent = '🎧 듣는 중…';
     };
@@ -993,10 +1011,15 @@ function startRecognition() {
       if (note && isRecording) note.style.display = 'block';
     };
     recognition.onend = () => {
-      // 기기가 잠깐 끊었을 때만 다시 듣기 시작한다(무한 재시작 방지).
-      if (isRecording && recRestarts < 5) {
+      // 브라우저가 60초쯤마다 끊는다. 그 순간 남아 있던 미확정 문장을 먼저 입력창에 붙여야 말꼬리를 잃지 않는다.
+      if (!isRecording) return;
+      flushInterim();
+      if (recRestarts < 30) {   // 긴 혼잣말도 계속 받아쓰도록 넉넉히 다시 건다
         recRestarts++;
         setTimeout(() => { if (isRecording && recognition) { try { recognition.start(); } catch (_) {} } }, 300);
+      } else if (note) {
+        note.style.display = 'block';
+        note.textContent = '받아쓰기가 잠시 멈췄습니다 · 녹음을 껐다가 다시 켜면 이어집니다';
       }
     };
     recognition.start();
@@ -1039,6 +1062,7 @@ async function toggleRec() {
     }
   } else {
     isRecording = false;
+    flushInterim();   // 멈추는 순간 남은 미확정 문장을 입력창에 먼저 넣는다
     btn.classList.remove('rec');
     btn.textContent = '🎙️ 녹음';
     if (recognition) { try { recognition.stop(); } catch (_) {} }
@@ -1065,6 +1089,7 @@ async function sendUser() {
   unlockSpeech();
   if (isRecording) await toggleRec();
   await new Promise(r => setTimeout(r, 150));
+  flushInterim();   // 녹음을 끄지 않았어도 남은 미확정 문장을 보낸다
   const box = document.getElementById('inputBox');
   const txt = box.value.trim() || (lastAudioUrl ? '(진행자 음성 멘트 녹음됨)' : '');
   if (!txt || busy) return;
@@ -1461,7 +1486,7 @@ function exportTxt() {
 function markDirty() {}
 
 /* 페이지 내부 상태를 확인할 수 있는 최소 훅 (테스트용, 화면에는 보이지 않음) */
-window.__pod = { state: state, applyState: applyState, splitSentences: splitSentences, builtSystem: builtSystem, roundOrder: roundOrder, askSpeaker: askSpeaker, isTransientError: isTransientError, primeSpeech: primeSpeech, startRecUI: startRecUI, stopRecUI: stopRecUI };
+window.__pod = { state: state, applyState: applyState, splitSentences: splitSentences, builtSystem: builtSystem, roundOrder: roundOrder, askSpeaker: askSpeaker, isTransientError: isTransientError, primeSpeech: primeSpeech, startRecognition: startRecognition, flushInterim: flushInterim, getInterim: () => currentInterim, setRecording: v => { isRecording = v; }, getRestarts: () => recRestarts, startRecUI: startRecUI, stopRecUI: stopRecUI };
 
 function boot() {
   loadState();
