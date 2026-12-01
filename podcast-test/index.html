@@ -841,7 +841,7 @@ function lastSpeakerName(excludeSp) {
     if (history[i].role === 'user') return '진행자';
     if (history[i].name !== excludeSp.name) return history[i].name;
   }
-  return '앞사람';
+  return '';
 }
 
 function lastTopic() {
