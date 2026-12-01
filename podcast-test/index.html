@@ -281,7 +281,7 @@ function clampNum(v, min, max, dflt) {
 /* 슬라이더는 0.05 단위라, 저장값도 같은 격자에 맞춰야 표시와 실제 값이 어긋나지 않는다. */
 function snapStep(v, min, max, dflt) {
   const n = clampNum(v, min, max, dflt);
-  return Math.round(n / 0.05) * 0.05;
+  return Number((Math.round(n / 0.05) * 0.05).toFixed(2));
 }
 
 function saveState() {
@@ -849,14 +849,28 @@ function lastTopic() {
 }
 
 function personaBit(sp) {
-  const p = String(sp.persona || '').replace(/\s+/g, ' ').trim();
+  let p = String(sp.persona || '').replace(/\s+/g, ' ').trim();
   if (!p) return '';
+  // "너는 Grok이다." 같은 자기소개 문장은 대사에 그대로 넣으면 어색해서 떼어낸다.
+  if (/^너는\s/.test(p) || /^[^.。!?]{1,20}?(이다|입니다|이에요)[.。!?]?\s/.test(p)) {
+    p = p.replace(/^너는\s*/, '').replace(/^[^.。!?]{1,20}?(이다|입니다|이에요)[.。!?]?\s*/, '');
+  }
   const first = p.split(/[.。!?]/)[0].trim();
   return first.slice(0, 48);
 }
 
+/* 주제를 단어 경계에서 줄인다. */
+function shortTopic(text, n) {
+  n = n || 26;
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (s.length <= n) return s;
+  const cut = s.slice(0, n);
+  const sp = cut.lastIndexOf(' ');
+  return ((sp > n * 0.55 ? cut.slice(0, sp) : cut).trim()) + '…';
+}
+
 function demoLine(sp, topic, prevName) {
-  const t = String(topic || '오늘 이야기').replace(/\s+/g, ' ').trim().slice(0, 26) || '오늘 이야기';
+  const t = shortTopic(topic, 26) || '오늘 이야기';
   const prev = prevName && prevName !== sp.name ? prevName : '아까 그 얘기';
   const key = (sp.name || '').toLowerCase();
 
@@ -875,11 +889,11 @@ function demoLine(sp, topic, prevName) {
   const bit = personaBit(sp);
   const templates = [
     '저는 ' + (sp.name || '새 AI') + '입니다. "' + t + '"라면 저는 ' + prev + '와는 조금 다른 각도로 보고 싶어요.' +
-      (bit ? ' 제 역할은 "' + bit + '" 쪽이니까요.' : '') + ' 결국 사람이 어디까지 맡기고 어디부터 직접 할지의 문제 같아요.',
+      (bit ? ' 제 성격은 "' + bit + '" 쪽이라서요.' : '') + ' 결국 사람이 어디까지 맡기고 어디부터 직접 할지의 문제 같아요.',
     (sp.name || '새 AI') + '입니다. 방금 ' + prev + ' 말 들으면서 "' + t + '"에 한 가지 더 붙이고 싶어졌어요.' +
-      (bit ? ' 저는 ' + bit + ' 관점에서 보는데,' : '') + ' 그렇게 하면 오히려 사람이 할 일이 더 선명해지더라고요.',
+      (bit ? ' 저는 "' + bit + '" 스타일이라,' : '') + ' 그렇게 하면 오히려 사람이 할 일이 더 선명해지더라고요.',
     '음, "' + t + '"… 저(' + (sp.name || '새 AI') + ')는 좀 다르게 봐요. ' + prev + '처럼 결론부터 내리기보다, 한 번 뒤집어서 물어보는 게 낫다고 생각해요.' +
-      (bit ? ' 제가 ' + bit + ' 쪽이라 그런지도 모르겠네요.' : '')
+      (bit ? ' 제가 "' + bit + '" 쪽이라 그런지도 모르겠네요.' : '')
   ];
   return templates[hashStr(sp.name || sp.id) % templates.length];
 }
