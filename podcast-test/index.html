@@ -288,8 +288,13 @@ function loadState() {
   if (s) { applyState(s, false); return; }
 
   // v3(페르소나 강제 시절)에서 올라오기: 기본값 그대로인 항목만 새 기본값으로 바꾼다.
+  // (패널을 그리기 전에 saveState를 부르면 화면의 빈 값이 설정을 덮어쓰므로 저장을 직접 한다.)
   s = readLS(LS_V3);
-  if (s) { applyState(s, true); saveState(); return; }
+  if (s) {
+    applyState(s, true);
+    try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (_) {}
+    return;
+  }
 
   // 그 이전(v2): 모드·키·지침만 이어받고 참가자는 새 기본값(빈 페르소나)으로 시작한다.
   const old = readLS(LS_V2);
@@ -359,7 +364,9 @@ function saveState() {
   try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (_) {}
 }
 
+let globalsPainted = false;
 function readGlobals() {
+  if (!globalsPainted) return;   // 설정 패널을 그리기 전에 화면 값을 읽으면 기본값을 덮어쓴다
   const g = id => document.getElementById(id);
   state.mode = g('modeSelect').value;
   state.geminiKey = g('geminiKey').value.trim();
@@ -375,6 +382,7 @@ function paintGlobals() {
   g('openrouterKey').value = state.openrouterKey;
   g('lenSelect').value = state.len;
   g('sysPrompt').value = state.sys;
+  globalsPainted = true;
   const b = document.getElementById('btnTts');
   b.classList.toggle('on', state.tts);
   b.textContent = state.tts ? '🔊 TTS 켜짐' : '🔇 TTS 꺼짐';
