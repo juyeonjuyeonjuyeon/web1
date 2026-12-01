@@ -181,6 +181,7 @@
   <div class="field">
     <label>OpenRouter API Key (GPT · 클로드 · 추가 모델 공용)</label>
     <input id="openrouterKey" type="password" placeholder="sk-or-v1-..." onchange="saveState()" autocomplete="off" />
+    <p class="hint">무료로 먼저 테스트하려면 참가자의 <b>모델 ID</b>에 <b>openrouter/free</b>를 넣어 보세요.</p>
   </div>
   <div class="field">
     <label>답변 길이</label>
@@ -527,7 +528,7 @@ function speakerCard(sp, index) {
       '</div>' +
       '<div class="field">' +
         '<label>모델 ID</label>' +
-        '<input data-field="model" value="' + escAttr(sp.model) + '" placeholder="' + (sp.provider === 'gemini' ? 'gemini-3.6-flash' : 'x-ai/grok-3') + '" autocapitalize="off" autocorrect="off" />' +
+        '<input data-field="model" value="' + escAttr(sp.model) + '" placeholder="' + (sp.provider === 'gemini' ? 'gemini-3.6-flash' : 'openrouter/free') + '" autocapitalize="off" autocorrect="off" />' +
       '</div>' +
     '</div>' +
     '<div class="field">' +
@@ -633,7 +634,7 @@ speakerListEl.addEventListener('change', e => {
   if (field === 'provider') {
     sp.provider = el.value === 'gemini' ? 'gemini' : 'openrouter';
     const modelInput = card.querySelector('input[data-field="model"]');
-    if (modelInput) modelInput.placeholder = sp.provider === 'gemini' ? 'gemini-3.6-flash' : 'x-ai/grok-3';
+    if (modelInput) modelInput.placeholder = sp.provider === 'gemini' ? 'gemini-3.6-flash' : 'openrouter/free';
   } else if (field === 'voiceURI') {
     sp.voiceURI = el.value;
   }
@@ -1178,7 +1179,7 @@ function demoLine(sp, topic, prevName) {
   const hasTopic = !!(topic && String(topic).replace(/\s+/g, ' ').trim());
   const t = hasTopic ? shortTopic(topic, 26) : '';
   const tq = hasTopic ? '"' + t + '"' : '';
-  const prev = prevName && prevName !== sp.name ? prevName : '';
+  const prev = (prevName && prevName !== sp.name && prevName !== '진행자') ? prevName : '';
   const key = (sp.name || '').toLowerCase();
   const turn = demoTurns[sp.id] = (demoTurns[sp.id] || 0) + 1;
 
@@ -1200,7 +1201,7 @@ function demoLine(sp, topic, prevName) {
     lines = [
       '어, ' + (prev ? prev + ' 말도 맞는데 ' : '') + '솔직히 요즘 유튜브 보면 포장 잘하는 쪽이 먼저 터져요! ' +
         (hasTopic ? tq + '도 그렇고, ' : '') + '손맛이랑 엉뚱한 캐릭터 하나 잡으면 알고리즘이 확 밀어주더라고요.',
-      '하하, 저는 반대로 ' + (hasTopic ? tq + '로 검색했을 때 반응이 궁금해요.' : '사람들이 어디서 멈추는지가 궁금해요.') +
+      '하하, 저는 반대로 ' + (hasTopic ? tq + ' 검색해 보면 반응이 궁금해요.' : '사람들이 어디서 멈추는지가 궁금해요.') +
         ' 클릭수보다 저장수가 먼저 올라가면 그건 진짜 수요라고 봐요.' +
         (prev ? ' ' + prev + '가 말한 것보다 훨씬 즉각적이에요, 솔직히.' : ''),
       '아 그거, 저도 요즘 계속 보고 있는데요. ' + (prev ? prev + '는 너무 딱딱하게 보는 것 같고, ' : '') +
@@ -1209,7 +1210,7 @@ function demoLine(sp, topic, prevName) {
   } else if (sp.id === 'claude' || /클로드|claude/.test(key)) {
     lines = [
       '잠깐만요, ' + (prev ? '두 분 다 ' : '') + '너무 예쁜 말만 하시는데요. 창작자 입장에선 ' +
-        (hasTopic ? tq + '를' : '이런 얘기를') + ' 직접 해야 하나 싶은 현타부터 와요. 결국 재미가 있어야 계속하죠.',
+        (hasTopic ? tq + ' 얘기를' : '이런 얘기를') + ' 직접 해야 하나 싶은 현타부터 와요. 결국 재미가 있어야 계속하죠.',
       '그건 좀 낙관적인 것 같은데요. ' + (hasTopic ? tq : '이 주제') +
         '에서 먼저 무너지는 건 실력이 아니라 시간이에요. 매일 한 시간을 어디에 쓰느냐가 갈림길이죠.' +
         (prev ? ' ' + prev + ' 말도 결국 그 시간 위에서 다시 봐야 하고요.' : ''),
@@ -1294,6 +1295,7 @@ async function askSpeaker(sp) {
     },
     body: JSON.stringify({
       model: model,
+      max_tokens: 800,
       messages: [
         { role: 'system', content: sys },
         { role: 'user', content: prompt }
@@ -1323,7 +1325,7 @@ function exportTxt() {
 function markDirty() {}
 
 /* 페이지 내부 상태를 확인할 수 있는 최소 훅 (테스트용, 화면에는 보이지 않음) */
-window.__pod = { state: state, applyState: applyState, splitSentences: splitSentences, builtSystem: builtSystem };
+window.__pod = { state: state, applyState: applyState, splitSentences: splitSentences, builtSystem: builtSystem, startRecUI: startRecUI, stopRecUI: stopRecUI };
 
 function boot() {
   loadState();
