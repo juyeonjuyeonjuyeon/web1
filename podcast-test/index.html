@@ -325,9 +325,12 @@ function refreshVoices(quiet) {
     return (a.name || '').localeCompare(b.name || '');
   });
   voicesReady = voices.length > 0;
-  document.querySelectorAll('select[data-field="voiceURI"]').forEach(sel => {
-    const want = sel.value;
-    fillVoiceOptions(sel, want);
+  // 각 카드의 목소리 선택지는 저장된 voiceURI를 기준으로 다시 채운다.
+  document.querySelectorAll('.sp-card').forEach(card => {
+    const sel = card.querySelector('select[data-field="voiceURI"]');
+    if (!sel) return;
+    const sp = findSpeaker(card.dataset.card);
+    fillVoiceOptions(sel, sp ? sp.voiceURI : sel.value);
   });
   const hint = document.getElementById('voiceHint');
   if (hint) {
@@ -892,7 +895,7 @@ function demoLine(sp, topic, prevName) {
       (bit ? ' 제 성격은 "' + bit + '" 쪽이라서요.' : '') + ' 결국 사람이 어디까지 맡기고 어디부터 직접 할지의 문제 같아요.',
     (sp.name || '새 AI') + '입니다. 방금 ' + prev + ' 말 들으면서 "' + t + '"에 한 가지 더 붙이고 싶어졌어요.' +
       (bit ? ' 저는 "' + bit + '" 스타일이라,' : '') + ' 그렇게 하면 오히려 사람이 할 일이 더 선명해지더라고요.',
-    '음, "' + t + '"… 저(' + (sp.name || '새 AI') + ')는 좀 다르게 봐요. ' + prev + '처럼 결론부터 내리기보다, 한 번 뒤집어서 물어보는 게 낫다고 생각해요.' +
+    '음, "' + t + '" 얘기, 저(' + (sp.name || '새 AI') + ')는 좀 다르게 봐요. ' + prev + '처럼 결론부터 내리기보다, 한 번 뒤집어서 물어보는 게 낫다고 생각해요.' +
       (bit ? ' 제가 "' + bit + '" 쪽이라 그런지도 모르겠네요.' : '')
   ];
   return templates[hashStr(sp.name || sp.id) % templates.length];
