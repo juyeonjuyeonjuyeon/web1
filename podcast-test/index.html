@@ -541,7 +541,7 @@ function applyState(s, fromVersion) {
   if (typeof s.chapterIdx === 'number' && isFinite(s.chapterIdx)) {
     state.chapterIdx = Math.min(state.chapters.length - 1, Math.max(0, Math.floor(s.chapterIdx)));
   }
-  if (typeof s.finished === 'boolean') state.finished = s.finished;
+  // finished는 저장하지 않는다: 새로 열면 마지막 챕터에서 다시 "방송 마무리"를 누를 수 있게.
   if (typeof s.hintsOpen === 'boolean') state.hintsOpen = s.hintsOpen;
   if (s.summaries && typeof s.summaries === 'object') {
     const ids = {};
